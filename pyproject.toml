@@ -1,0 +1,23 @@
+[project]
+name = "qlora-text-to-sql"
+version = "0.1.0"
+description = "QLoRA fine-tuning of Qwen2.5-1.5B for Text-to-SQL with SQLite execution eval and llama.cpp serving"
+requires-python = ">=3.11"
+dependencies = [
+    "datasets>=3.0.0",
+    "httpx>=0.27.0",
+    "huggingface-hub>=0.26.0",
+    "pandas>=2.2.0",
+    "python-dotenv>=1.0.1",
+    "sqlglot>=25.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
