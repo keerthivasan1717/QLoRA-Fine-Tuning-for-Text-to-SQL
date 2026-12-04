@@ -12,7 +12,7 @@ import httpx
 from dotenv import load_dotenv
 
 from src.data_prep import SYSTEM_PROMPT
-from src.eval_sql import canonical_ast_match, is_valid_sqlite
+from src.eval_sql import canonical_ast_match, execution_match, is_valid_sqlite
 
 load_dotenv()
 
@@ -30,6 +30,7 @@ def evaluate_endpoint(
         rows = rows[:limit]
 
     valid_count = 0
+    exec_match_count = 0
     ast_match_count = 0
     latencies: list[float] = []
 
@@ -44,16 +45,25 @@ def evaluate_endpoint(
                     {"role": "user", "content": f"Schema:\n{row['context']}\n\nQuestion: {row['question']}"},
                 ],
                 "temperature": 0.0,
-                "max_tokens": 160,
+                "max_tokens": 600,
             }
-            t0 = time.perf_counter()
-            resp = client.post(f"{base_url.rstrip('/')}/chat/completions", headers=headers, json=payload)
-            resp.raise_for_status()
-            latencies.append(time.perf_counter() - t0)
+            for attempt in range(5):
+                t0 = time.perf_counter()
+                resp = client.post(f"{base_url.rstrip('/')}/chat/completions", headers=headers, json=payload)
+                if resp.status_code == 429:
+                    time.sleep(2.0 * (attempt + 1))
+                    continue
+                resp.raise_for_status()
+                latencies.append(time.perf_counter() - t0)
+                break
+            else:
+                resp.raise_for_status()
 
             pred = resp.json()["choices"][0]["message"]["content"]
             if is_valid_sqlite(row["context"], pred):
                 valid_count += 1
+            if execution_match(row["context"], pred, row["answer"]):
+                exec_match_count += 1
             if canonical_ast_match(pred, row["answer"]):
                 ast_match_count += 1
 
@@ -65,6 +75,7 @@ def evaluate_endpoint(
         "model": label,
         "n": n,
         "valid_sql_pct": round(100.0 * valid_count / n, 1),
+        "exec_match_pct": round(100.0 * exec_match_count / n, 1),
         "ast_match_pct": round(100.0 * ast_match_count / n, 1),
         "mean_latency_s": round(sum(latencies) / n, 2),
     }
