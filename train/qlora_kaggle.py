@@ -5,6 +5,7 @@ Run on Kaggle with Accelerator = GPU T4 x2 (or P100) and Internet = ON.
 
 from __future__ import annotations
 
+import glob
 import os
 import subprocess
 from pathlib import Path
@@ -16,8 +17,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from trl import SFTTrainer
 
 MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
-TRAIN_JSONL = "/kaggle/input/sql-splits/train.jsonl"  # Or upload train.jsonl & val.jsonl
-VAL_JSONL = "/kaggle/input/sql-splits/val.jsonl"
+_train_matches = glob.glob("/kaggle/input/**/train.jsonl", recursive=True)
+_val_matches = glob.glob("/kaggle/input/**/val.jsonl", recursive=True)
+TRAIN_JSONL = _train_matches[0] if _train_matches else "/kaggle/input/sql-splits/train.jsonl"
+VAL_JSONL = _val_matches[0] if _val_matches else "/kaggle/input/sql-splits/val.jsonl"
 ADAPTER_DIR = "/kaggle/working/qwen25-1.5b-sql-lora"
 MERGED_DIR = "/kaggle/working/qwen25-1.5b-sql-merged"
 GGUF_OUT = "/kaggle/working/qwen2.5-1.5b-sql-q4_k_m.gguf"
@@ -38,6 +41,7 @@ def main() -> None:
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_ID,
         quantization_config=bnb_config,
+        torch_dtype=torch.float16,
         device_map="auto",
     )
     model = prepare_model_for_kbit_training(model)
@@ -67,13 +71,13 @@ def main() -> None:
         gradient_accumulation_steps=4,  # effective batch size = 16
         learning_rate=2e-4,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.05,
+        warmup_steps=10,
         num_train_epochs=1,
         logging_steps=25,
         eval_strategy="steps",
         eval_steps=50,
         save_strategy="no",
-        fp16=True,
+        fp16=False,
         report_to="none",
     )
 
@@ -82,8 +86,6 @@ def main() -> None:
         args=training_args,
         train_dataset=dataset["train"],
         eval_dataset=dataset["validation"],
-        dataset_text_field="text",
-        max_seq_length=512,
     )
     trainer.train()
     trainer.model.save_pretrained(ADAPTER_DIR)
