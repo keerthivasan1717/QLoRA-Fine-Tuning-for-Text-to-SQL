@@ -1,0 +1,8 @@
+{
+  "model": "Qwen3.8-27B (Prompted)",
+  "n": 50,
+  "valid_sql_pct": 100.0,
+  "exec_match_pct": 58.0,
+  "ast_match_pct": 10.0,
+  "mean_latency_s": 1.31
+}

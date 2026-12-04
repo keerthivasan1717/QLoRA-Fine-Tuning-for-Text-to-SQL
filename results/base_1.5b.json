@@ -1,0 +1,10 @@
+  [Qwen2.5-1.5B-Base (Q4_K_M)] 25/50 evaluated...
+  [Qwen2.5-1.5B-Base (Q4_K_M)] 50/50 evaluated...
+{
+  "model": "Qwen2.5-1.5B-Base (Q4_K_M)",
+  "n": 50,
+  "valid_sql_pct": 98.0,
+  "exec_match_pct": 66.0,
+  "ast_match_pct": 8.0,
+  "mean_latency_s": 4.6
+}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -36,7 +37,7 @@ def evaluate_endpoint(
 
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
-    with httpx.Client(timeout=60.0) as client:
+    with httpx.Client(timeout=25.0) as client:
         for idx, row in enumerate(rows, start=1):
             payload = {
                 "model": model,
@@ -48,16 +49,19 @@ def evaluate_endpoint(
                 "max_tokens": 600,
             }
             for attempt in range(5):
-                t0 = time.perf_counter()
-                resp = client.post(f"{base_url.rstrip('/')}/chat/completions", headers=headers, json=payload)
-                if resp.status_code == 429:
+                try:
+                    t0 = time.perf_counter()
+                    resp = client.post(f"{base_url.rstrip('/')}/chat/completions", headers=headers, json=payload)
+                    if resp.status_code == 429:
+                        time.sleep(2.0 * (attempt + 1))
+                        continue
+                    resp.raise_for_status()
+                    latencies.append(time.perf_counter() - t0)
+                    break
+                except httpx.HTTPError:
                     time.sleep(2.0 * (attempt + 1))
-                    continue
-                resp.raise_for_status()
-                latencies.append(time.perf_counter() - t0)
-                break
             else:
-                resp.raise_for_status()
+                raise RuntimeError(f"Request failed after 5 attempts at index {idx}")
 
             pred = resp.json()["choices"][0]["message"]["content"]
             if is_valid_sqlite(row["context"], pred):
@@ -67,8 +71,8 @@ def evaluate_endpoint(
             if canonical_ast_match(pred, row["answer"]):
                 ast_match_count += 1
 
-            if idx % 25 == 0:
-                print(f"  [{label}] {idx}/{len(rows)} evaluated...", flush=True)
+            if idx % 10 == 0:
+                print(f"  [{label}] {idx}/{len(rows)} evaluated...", file=sys.stderr, flush=True)
 
     n = len(rows)
     return {
