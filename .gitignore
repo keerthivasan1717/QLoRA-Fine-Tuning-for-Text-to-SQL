@@ -6,4 +6,5 @@ __pycache__/
 data/*.jsonl
 models/*.gguf
 INTERVIEW_PREP.md
+KAGGLE_INSTRUCTIONS.md
 
